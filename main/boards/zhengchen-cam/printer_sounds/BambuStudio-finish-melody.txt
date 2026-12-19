@@ -1,0 +1,10 @@
+The completion chime uses the M1006 score from Bambu Studio's A1 mini 0.4 mm
+machine end G-code, revision ceba5cc20ab34ed70a9b0458b590276b5b50726f.
+The upstream project distributes this material under the GNU Affero General
+Public License, version 3. See BambuStudio-AGPL-3.0.txt.
+
+Upstream source
+https://github.com/bambulab/BambuStudio/blob/ceba5cc20ab34ed70a9b0458b590276b5b50726f/resources/profiles/BBL/machine/Bambu%20Lab%20A1%20mini%200.4%20nozzle%20template%20machine_end_gcode.json
+
+In this project's source tree, bambu_a1_mini_finish.m1006 contains the
+score and render.py synthesizes it as printer_completed.ogg for playback on the device.
