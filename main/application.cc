@@ -11,6 +11,7 @@
 #include "settings.h"
 
 #if CONFIG_BOARD_TYPE_ZHENGCHEN_CAM
+#include "boards/zhengchen-cam/printer_monitor.h"
 #include "boards/zhengchen-cam/screen_idle.h"
 #endif
 
@@ -254,7 +255,8 @@ void Application::Run() {
             auto display = Board::GetInstance().GetDisplay();
             display->UpdateStatusBar();
 #if CONFIG_BOARD_TYPE_ZHENGCHEN_CAM
-            ScreenIdle::GetInstance().Update(GetDeviceState(), Board::GetInstance().GetBacklight());
+            ScreenIdle::GetInstance().Update(GetDeviceState(), PrinterMonitor::GetInstance().HasActivePrint(),
+                                              Board::GetInstance().GetBacklight());
 #endif
         
             // Print debug info every 10 seconds
@@ -874,7 +876,7 @@ void Application::HandleStateChangedEvent() {
     auto& board = Board::GetInstance();
 #if CONFIG_BOARD_TYPE_ZHENGCHEN_CAM
     ScreenIdle::GetInstance().Activity();
-    ScreenIdle::GetInstance().Update(new_state, board.GetBacklight());
+    ScreenIdle::GetInstance().Update(new_state, PrinterMonitor::GetInstance().HasActivePrint(), board.GetBacklight());
 #endif
     auto display = board.GetDisplay();
     auto led = board.GetLed();

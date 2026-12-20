@@ -1,6 +1,6 @@
 #include "wifi_board.h"
 #include "audio/codecs/box_audio_codec.h"
-#include "display/lcd_display.h"
+#include "printer_lcd_display.h"
 #include "application.h"
 #include "button.h"
 #include "led/single_led.h"
@@ -251,12 +251,12 @@ private:
         // cancel each other out.
         if (landscape) {
             // 横屏模式
-            display_ = new SpiLcdDisplay(panel_io, panel,
+            display_ = new PrinterLcdDisplay(panel_io, panel,
                                         DISPLAY_WIDTH, DISPLAY_HEIGHT, DISPLAY_OFFSET_X, DISPLAY_OFFSET_Y, DISPLAY_MIRROR_X, DISPLAY_MIRROR_Y, DISPLAY_SWAP_XY);
 
         } else {
             // 竖屏模式
-            display_ = new SpiLcdDisplay(panel_io, panel,
+            display_ = new PrinterLcdDisplay(panel_io, panel,
                                         DISPLAY_WIDTH_1, DISPLAY_HEIGHT_1, DISPLAY_OFFSET_X, DISPLAY_OFFSET_Y, DISPLAY_MIRROR_X_1, DISPLAY_MIRROR_Y_1, DISPLAY_SWAP_XY_1);
         }
 
@@ -265,7 +265,7 @@ private:
 
     void InitializeSt7789Display() {
         Settings settings("lcd_display", true);
-        CreateDisplay(settings.GetInt("lcd_mode", 1) != 0);
+        CreateDisplay(settings.GetInt("lcd_mode", 0) != 0);
     }
 
     void InitializeCamera() {

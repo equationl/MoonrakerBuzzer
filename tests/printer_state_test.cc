@@ -147,6 +147,33 @@ void TestExceptionDeduplication() {
     assert(f.printer.Reading().detail.empty());
 }
 
+void TestRemainingEstimate() {
+    PrinterReading reading;
+    reading.online = true;
+    reading.print_state = "printing";
+    reading.duration = 120;
+    reading.progress = 0.25;
+    assert(reading.EstimatedRemainingSeconds() == 360);
+
+    Json json(cJSON_CreateObject(), cJSON_Delete);
+    reading.AddToJson(json.get(), 0);
+    assert(cJSON_GetObjectItem(json.get(), "estimated_remaining_seconds")->valuedouble == 360);
+
+    reading.print_state = "paused";
+    assert(reading.EstimatedRemainingSeconds() == 360);
+    reading.progress = 0.04;
+    assert(!reading.EstimatedRemainingSeconds());
+    reading.progress = 0.25;
+    reading.duration = 59;
+    assert(!reading.EstimatedRemainingSeconds());
+    reading.duration = 120;
+    reading.online = false;
+    assert(!reading.EstimatedRemainingSeconds());
+    reading.online = true;
+    reading.print_state = "complete";
+    assert(!reading.EstimatedRemainingSeconds());
+}
+
 }  // namespace
 
 int main() {
@@ -154,5 +181,6 @@ int main() {
     TestReconnectAndHistoryCatchup();
     TestTerminalFallback();
     TestExceptionDeduplication();
+    TestRemainingEstimate();
     std::cout << "printer_state tests passed\n";
 }

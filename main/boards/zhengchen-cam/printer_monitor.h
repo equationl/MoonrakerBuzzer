@@ -15,6 +15,8 @@ public:
 
     void RegisterMcpTools();
     void SetWifiConnected(bool connected);
+    PrinterStatusSnapshot GetSnapshot();
+    bool HasActivePrint();
     std::string StatusJson(bool include_config = false);
 
     // An omitted key keeps the saved key for the same address. Changing the

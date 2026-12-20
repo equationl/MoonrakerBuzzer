@@ -25,12 +25,16 @@ public:
     }
 
     // Called on the application thread at state transitions and clock ticks.
-    void Update(DeviceState state, Backlight* backlight) {
-        if (state != kDeviceStateIdle) {
+    void Update(DeviceState state, bool print_active, Backlight* backlight) {
+        const bool keep_awake = state != kDeviceStateIdle || print_active;
+        // Start a fresh idle timeout when an active print ends or disconnects,
+        // even if the application missed clock ticks during the print.
+        if (keep_awake || print_was_active_) {
             Activity();
         }
+        print_was_active_ = print_active;
         const auto last_activity = last_activity_seconds_.load();
-        const bool should_turn_off = state == kDeviceStateIdle &&
+        const bool should_turn_off = !keep_awake &&
             NowSeconds() - last_activity >= kTimeoutSeconds;
         if (!backlight || should_turn_off == off_.load()) {
             return;
@@ -55,4 +59,5 @@ private:
 
     std::atomic<uint32_t> last_activity_seconds_{0};
     std::atomic<bool> off_{false};
+    bool print_was_active_ = false;
 };

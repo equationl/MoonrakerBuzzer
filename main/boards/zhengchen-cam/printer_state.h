@@ -37,8 +37,19 @@ struct PrinterReading {
     int64_t last_update_ms = -1;
 
     bool IsPrinting() const;
+    std::optional<double> EstimatedRemainingSeconds() const;
     const char* StateLabel() const;
     void AddToJson(cJSON* json, int64_t now_ms) const;
+};
+
+struct PrinterStatusSnapshot {
+    PrinterReading reading;
+    std::string address;
+    bool wifi_connected = false;
+    bool auto_discovery = true;
+    bool discovering = false;
+    bool alerts_enabled = true;
+    bool api_key_set = false;
 };
 
 // Moonraker's subscription messages contain only changed fields. This class

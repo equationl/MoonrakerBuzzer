@@ -646,34 +646,52 @@ bool PrinterMonitor::SetAlertsEnabled(bool enabled, std::string& error) {
     return true;
 }
 
-std::string PrinterMonitor::StatusJson(bool include_config) {
-    Json root(cJSON_CreateObject(), cJSON_Delete);
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
-        bool configured = !config_.address.empty();
-        cJSON_AddBoolToObject(root.get(), "configured", configured);
-        cJSON_AddBoolToObject(root.get(), "alerts_enabled", config_.alerts_enabled);
-        cJSON_AddBoolToObject(root.get(), "auto_discovery", config_.auto_discovery);
-        cJSON_AddBoolToObject(root.get(), "discovering", discovery_active_);
-        if (include_config) {
-            cJSON_AddStringToObject(root.get(), "address", config_.address.c_str());
-            cJSON_AddBoolToObject(root.get(), "api_key_set", !config_.api_key.empty());
+PrinterStatusSnapshot PrinterMonitor::GetSnapshot() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    PrinterStatusSnapshot snapshot{
+        .reading = reading_,
+        .address = config_.address,
+        .wifi_connected = wifi_connected_.load(),
+        .auto_discovery = config_.auto_discovery,
+        .discovering = discovery_active_,
+        .alerts_enabled = config_.alerts_enabled,
+        .api_key_set = !config_.api_key.empty(),
+    };
+    if (!snapshot.wifi_connected) {
+        snapshot.reading.online = false;
+        snapshot.reading.detail = "小智 Wi-Fi 未连接";
+    } else if (snapshot.address.empty()) {
+        snapshot.reading.online = false;
+        if (!snapshot.auto_discovery) {
+            snapshot.reading.detail = "打印机监控已停用";
+        } else {
+            snapshot.reading.detail = snapshot.discovering ? "正在自动搜索局域网打印机" : "暂未发现打印机，将自动重试";
         }
-        PrinterReading reading = reading_;
-        if (!wifi_connected_) {
-            reading.online = false;
-            reading.detail = "小智 Wi-Fi 未连接";
-        } else if (!configured) {
-            reading.online = false;
-            if (config_.auto_discovery) {
-                reading.detail = discovery_active_ ? "正在自动搜索局域网打印机" :
-                                  "暂未发现打印机，将自动重试";
-            } else {
-                reading.detail = "打印机监控已停用";
-            }
-        }
-        reading.AddToJson(root.get(), NowMs());
+    } else if (snapshot.discovering) {
+        snapshot.reading.online = false;
+        snapshot.reading.detail = "正在局域网中搜索原打印机";
     }
+    return snapshot;
+}
+
+bool PrinterMonitor::HasActivePrint() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return wifi_connected_.load() && !config_.address.empty() && !discovery_active_ &&
+           reading_.online && reading_.IsPrinting();
+}
+
+std::string PrinterMonitor::StatusJson(bool include_config) {
+    auto snapshot = GetSnapshot();
+    Json root(cJSON_CreateObject(), cJSON_Delete);
+    cJSON_AddBoolToObject(root.get(), "configured", !snapshot.address.empty());
+    cJSON_AddBoolToObject(root.get(), "alerts_enabled", snapshot.alerts_enabled);
+    cJSON_AddBoolToObject(root.get(), "auto_discovery", snapshot.auto_discovery);
+    cJSON_AddBoolToObject(root.get(), "discovering", snapshot.discovering);
+    if (include_config) {
+        cJSON_AddStringToObject(root.get(), "address", snapshot.address.c_str());
+        cJSON_AddBoolToObject(root.get(), "api_key_set", snapshot.api_key_set);
+    }
+    snapshot.reading.AddToJson(root.get(), NowMs());
     return PrintJson(root.get());
 }
 

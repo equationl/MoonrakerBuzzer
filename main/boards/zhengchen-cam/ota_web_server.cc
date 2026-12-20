@@ -83,7 +83,7 @@ const $=id=>document.getElementById(id), button=$('upload'), status=$('status'),
 let printerAddressEdited=false;
 $('printerAddress').oninput=()=>{printerAddressEdited=true;};
 fetch('/api/info').then(r=>r.json()).then(i=>{$('meta').textContent=`当前版本：${i.version}\nOTA 验证标记：${i.build_label}\n设备地址：http://${location.host}/\n固件上限：${(i.max_size/1048576).toFixed(2)} MiB`;}).catch(()=>{$('meta').textContent='设备信息读取失败';});
-function refreshDiag(){fetch('/api/diagnostics',{cache:'no-store'}).then(r=>r.json()).then(d=>{$('diag').textContent=`内部内存：空闲 ${(d.internal_free/1024).toFixed(1)} KiB，最大连续块 ${(d.internal_largest/1024).toFixed(1)} KiB\nPSRAM：空闲 ${(d.psram_free/1048576).toFixed(2)} MiB，最大连续块 ${(d.psram_largest/1048576).toFixed(2)} MiB\n启动后时间：${(d.uptime_ms/1000).toFixed(0)} 秒\n上次重启原因：${d.reset_reason}\n设备状态：${d.device_state}\n背光：${d.screen_auto_off?'已自动熄屏':'正常'} (${d.backlight_brightness}%)，空闲 ${d.screen_idle_seconds/60} 分钟后熄屏`;}).catch(()=>{$('diag').textContent='运行诊断读取失败';});}
+function refreshDiag(){fetch('/api/diagnostics',{cache:'no-store'}).then(r=>r.json()).then(d=>{$('diag').textContent=`内部内存：空闲 ${(d.internal_free/1024).toFixed(1)} KiB，最大连续块 ${(d.internal_largest/1024).toFixed(1)} KiB\nPSRAM：空闲 ${(d.psram_free/1048576).toFixed(2)} MiB，最大连续块 ${(d.psram_largest/1048576).toFixed(2)} MiB\n启动后时间：${(d.uptime_ms/1000).toFixed(0)} 秒\n上次重启原因：${d.reset_reason}\n设备状态：${d.device_state}\n背光：${d.screen_auto_off?'已自动熄屏':'正常'} (${d.backlight_brightness}%)，${d.printer_job_active?'打印任务中常亮':'待机 '+d.screen_idle_seconds/60+' 分钟后熄屏'}`;}).catch(()=>{$('diag').textContent='运行诊断读取失败';});}
 async function readPrinter(fill=false){
   try {
     const r=await fetch('/api/printer',{cache:'no-store'}), p=await r.json();
@@ -277,6 +277,7 @@ esp_err_t OtaWebServer::HandleDiagnostics(httpd_req_t* req) {
     cJSON_AddStringToObject(root.get(), "device_state",
         DeviceStateMachine::GetStateName(Application::GetInstance().GetDeviceState()));
     cJSON_AddBoolToObject(root.get(), "screen_auto_off", ScreenIdle::GetInstance().IsOff());
+    cJSON_AddBoolToObject(root.get(), "printer_job_active", PrinterMonitor::GetInstance().HasActivePrint());
     cJSON_AddNumberToObject(root.get(), "screen_idle_seconds", ScreenIdle::kTimeoutSeconds);
     cJSON_AddNumberToObject(root.get(), "backlight_brightness", Board::GetInstance().GetBacklight()->brightness());
     const auto& audio = Application::GetInstance().GetAudioService();

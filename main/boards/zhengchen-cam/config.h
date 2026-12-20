@@ -4,7 +4,7 @@
 // Local-network OTA web page. Change the password before distributing builds.
 #define OTA_WEB_PORT 80
 #define OTA_WEB_PASSWORD "xiaozhi-ota"
-#define OTA_WEB_BUILD_LABEL "moonraker-buzzer-5-voice-memory"
+#define OTA_WEB_BUILD_LABEL "moonraker-buzzer-7-print-awake"
 
 #include <driver/gpio.h>
 

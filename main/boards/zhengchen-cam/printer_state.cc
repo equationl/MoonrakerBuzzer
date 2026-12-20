@@ -122,6 +122,15 @@ bool PrinterReading::IsPrinting() const {
     return print_state == "printing" || print_state == "paused";
 }
 
+std::optional<double> PrinterReading::EstimatedRemainingSeconds() const {
+    if (!online || !IsPrinting() || !duration || !progress ||
+        *duration < 60 || *progress < 0.05 || *progress > 1) {
+        return std::nullopt;
+    }
+    const double remaining = std::round(*duration * (1 - *progress) / *progress);
+    return std::isfinite(remaining) ? std::optional<double>(remaining) : std::nullopt;
+}
+
 const char* PrinterReading::StateLabel() const {
     if (!online) {
         return "打印机未就绪";
@@ -160,9 +169,8 @@ void PrinterReading::AddToJson(cJSON* json, int64_t now_ms) const {
         AddNumber(json, "elapsed_seconds", duration);
         AddNumber(json, "current_layer", current_layer);
         AddNumber(json, "total_layers", total_layers);
-        if (duration && progress && *progress >= 0.05 && *duration >= 60) {
-            cJSON_AddNumberToObject(json, "estimated_remaining_seconds",
-                                    std::round(*duration * (1 - *progress) / *progress));
+        if (auto remaining = EstimatedRemainingSeconds()) {
+            cJSON_AddNumberToObject(json, "estimated_remaining_seconds", *remaining);
             cJSON_AddStringToObject(json, "estimate_method", "根据已打印时间和进度粗略估算");
         }
     }
