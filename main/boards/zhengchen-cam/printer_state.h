@@ -7,6 +7,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 
 #include <cJSON.h>
 
@@ -15,6 +16,11 @@ enum class PrinterAlert {
 };
 
 const char* PrinterAlertName(PrinterAlert alert);
+
+enum class PrinterSoundScheme { Original, Bambu };
+
+const char* PrinterSoundSchemeName(PrinterSoundScheme scheme);
+std::optional<PrinterSoundScheme> ParsePrinterSoundScheme(std::string_view name);
 
 struct PrinterTemperature {
     std::optional<double> current;
@@ -49,6 +55,7 @@ struct PrinterStatusSnapshot {
     bool auto_discovery = true;
     bool discovering = false;
     bool alerts_enabled = true;
+    PrinterSoundScheme sound_scheme = PrinterSoundScheme::Original;
     bool api_key_set = false;
 };
 

@@ -116,16 +116,46 @@ extern const char error_end[] asm("_binary_printer_error_ogg_end");
 extern const char offline_start[] asm("_binary_printer_offline_ogg_start");
 extern const char offline_end[] asm("_binary_printer_offline_ogg_end");
 
-std::string_view Sound(PrinterAlert alert) {
+extern const char original_started_start[] asm("_binary_printer_original_started_ogg_start");
+extern const char original_started_end[] asm("_binary_printer_original_started_ogg_end");
+extern const char original_paused_start[] asm("_binary_printer_original_paused_ogg_start");
+extern const char original_paused_end[] asm("_binary_printer_original_paused_ogg_end");
+extern const char original_resumed_start[] asm("_binary_printer_original_resumed_ogg_start");
+extern const char original_resumed_end[] asm("_binary_printer_original_resumed_ogg_end");
+extern const char original_completed_start[] asm("_binary_printer_original_completed_ogg_start");
+extern const char original_completed_end[] asm("_binary_printer_original_completed_ogg_end");
+extern const char original_cancelled_start[] asm("_binary_printer_original_cancelled_ogg_start");
+extern const char original_cancelled_end[] asm("_binary_printer_original_cancelled_ogg_end");
+extern const char original_error_start[] asm("_binary_printer_original_error_ogg_start");
+extern const char original_error_end[] asm("_binary_printer_original_error_ogg_end");
+extern const char original_offline_start[] asm("_binary_printer_original_offline_ogg_start");
+extern const char original_offline_end[] asm("_binary_printer_original_offline_ogg_end");
+extern const char original_online_start[] asm("_binary_printer_original_online_ogg_start");
+extern const char original_online_end[] asm("_binary_printer_original_online_ogg_end");
+
+std::string_view SoundBytes(const char* start, const char* end) {
+    return {start, static_cast<size_t>(end - start)};
+}
+
+std::string_view Sound(PrinterAlert alert, PrinterSoundScheme scheme) {
+    const bool original = scheme == PrinterSoundScheme::Original;
     switch (alert) {
-        case PrinterAlert::Started: return {started_start, static_cast<size_t>(started_end - started_start)};
-        case PrinterAlert::Paused: return {paused_start, static_cast<size_t>(paused_end - paused_start)};
+        case PrinterAlert::Started:
+            return original ? SoundBytes(original_started_start, original_started_end) : SoundBytes(started_start, started_end);
+        case PrinterAlert::Paused:
+            return original ? SoundBytes(original_paused_start, original_paused_end) : SoundBytes(paused_start, paused_end);
         case PrinterAlert::Resumed:
-        case PrinterAlert::Online: return {resumed_start, static_cast<size_t>(resumed_end - resumed_start)};
-        case PrinterAlert::Completed: return {completed_start, static_cast<size_t>(completed_end - completed_start)};
-        case PrinterAlert::Cancelled: return {cancelled_start, static_cast<size_t>(cancelled_end - cancelled_start)};
-        case PrinterAlert::Error: return {error_start, static_cast<size_t>(error_end - error_start)};
-        case PrinterAlert::Offline: return {offline_start, static_cast<size_t>(offline_end - offline_start)};
+            return original ? SoundBytes(original_resumed_start, original_resumed_end) : SoundBytes(resumed_start, resumed_end);
+        case PrinterAlert::Online:
+            return original ? SoundBytes(original_online_start, original_online_end) : SoundBytes(resumed_start, resumed_end);
+        case PrinterAlert::Completed:
+            return original ? SoundBytes(original_completed_start, original_completed_end) : SoundBytes(completed_start, completed_end);
+        case PrinterAlert::Cancelled:
+            return original ? SoundBytes(original_cancelled_start, original_cancelled_end) : SoundBytes(cancelled_start, cancelled_end);
+        case PrinterAlert::Error:
+            return original ? SoundBytes(original_error_start, original_error_end) : SoundBytes(error_start, error_end);
+        case PrinterAlert::Offline:
+            return original ? SoundBytes(original_offline_start, original_offline_end) : SoundBytes(offline_start, offline_end);
     }
     return {};
 }
@@ -460,6 +490,8 @@ PrinterMonitor::PrinterMonitor() {
             config_.identity = String(saved.get(), "identity");
             config_.alerts_enabled = !cJSON_IsFalse(Item(saved.get(), "alerts_enabled"));
             config_.auto_discovery = !cJSON_IsFalse(Item(saved.get(), "auto_discovery"));
+            config_.sound_scheme = ParsePrinterSoundScheme(String(saved.get(), "sound_scheme"))
+                                       .value_or(PrinterSoundScheme::Original);
         }
     }
     nvs_close(nvs);
@@ -467,11 +499,15 @@ PrinterMonitor::PrinterMonitor() {
 
 bool PrinterMonitor::SaveConfig(const Config& config, std::string& error) {
     Json json(cJSON_CreateObject(), cJSON_Delete);
-    cJSON_AddStringToObject(json.get(), "address", config.address.c_str());
-    cJSON_AddStringToObject(json.get(), "api_key", config.api_key.c_str());
-    cJSON_AddStringToObject(json.get(), "identity", config.identity.c_str());
-    cJSON_AddBoolToObject(json.get(), "alerts_enabled", config.alerts_enabled);
-    cJSON_AddBoolToObject(json.get(), "auto_discovery", config.auto_discovery);
+    if (!json || !cJSON_AddStringToObject(json.get(), "address", config.address.c_str()) ||
+        !cJSON_AddStringToObject(json.get(), "api_key", config.api_key.c_str()) ||
+        !cJSON_AddStringToObject(json.get(), "identity", config.identity.c_str()) ||
+        !cJSON_AddBoolToObject(json.get(), "alerts_enabled", config.alerts_enabled) ||
+        !cJSON_AddBoolToObject(json.get(), "auto_discovery", config.auto_discovery) ||
+        !cJSON_AddStringToObject(json.get(), "sound_scheme", PrinterSoundSchemeName(config.sound_scheme))) {
+        error = "无法生成打印机配置";
+        return false;
+    }
     const auto encoded = PrintJson(json.get());
     if (encoded.empty()) {
         error = "无法生成打印机配置";
@@ -583,7 +619,8 @@ bool PrinterMonitor::Discover(Config& config, unsigned revision, PrinterState& p
 }
 
 bool PrinterMonitor::Configure(const std::optional<std::string>& address, const std::optional<std::string>& api_key,
-                               bool alerts_enabled, const std::optional<bool>& auto_discovery, std::string& error) {
+                               bool alerts_enabled, const std::optional<bool>& auto_discovery, std::string& error,
+                               std::optional<PrinterSoundScheme> sound_scheme) {
     std::string normalized;
     if (address && !NormalizeAddress(*address, normalized)) {
         error = "请输入局域网 IP 或主机名，可附加端口，如 192.168.1.20:7125";
@@ -607,9 +644,11 @@ bool PrinterMonitor::Configure(const std::optional<std::string>& address, const 
         if (next.address.empty()) next.api_key.clear();
         next.alerts_enabled = alerts_enabled;
         if (auto_discovery) next.auto_discovery = *auto_discovery;
+        if (sound_scheme) next.sound_scheme = *sound_scheme;
         bool connection_changed = config_.address != next.address || config_.api_key != next.api_key ||
                                   config_.auto_discovery != next.auto_discovery;
-        if (connection_changed || config_.alerts_enabled != next.alerts_enabled) {
+        if (connection_changed || config_.alerts_enabled != next.alerts_enabled ||
+            config_.sound_scheme != next.sound_scheme) {
             if (!SaveConfig(next, error)) {
                 return false;
             }
@@ -646,6 +685,20 @@ bool PrinterMonitor::SetAlertsEnabled(bool enabled, std::string& error) {
     return true;
 }
 
+bool PrinterMonitor::SetSoundScheme(PrinterSoundScheme scheme, std::string& error) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (scheme == config_.sound_scheme) {
+        return true;
+    }
+    Config next = config_;
+    next.sound_scheme = scheme;
+    if (!SaveConfig(next, error)) {
+        return false;
+    }
+    config_ = std::move(next);
+    return true;
+}
+
 PrinterStatusSnapshot PrinterMonitor::GetSnapshot() {
     std::lock_guard<std::mutex> lock(mutex_);
     PrinterStatusSnapshot snapshot{
@@ -655,6 +708,7 @@ PrinterStatusSnapshot PrinterMonitor::GetSnapshot() {
         .auto_discovery = config_.auto_discovery,
         .discovering = discovery_active_,
         .alerts_enabled = config_.alerts_enabled,
+        .sound_scheme = config_.sound_scheme,
         .api_key_set = !config_.api_key.empty(),
     };
     if (!snapshot.wifi_connected) {
@@ -685,6 +739,7 @@ std::string PrinterMonitor::StatusJson(bool include_config) {
     Json root(cJSON_CreateObject(), cJSON_Delete);
     cJSON_AddBoolToObject(root.get(), "configured", !snapshot.address.empty());
     cJSON_AddBoolToObject(root.get(), "alerts_enabled", snapshot.alerts_enabled);
+    cJSON_AddStringToObject(root.get(), "sound_scheme", PrinterSoundSchemeName(snapshot.sound_scheme));
     cJSON_AddBoolToObject(root.get(), "auto_discovery", snapshot.auto_discovery);
     cJSON_AddBoolToObject(root.get(), "discovering", snapshot.discovering);
     if (include_config) {
@@ -701,6 +756,7 @@ void PrinterMonitor::RegisterMcpTools() {
         "只读查询局域网 Klipper/Moonraker 打印机（例如 Snapmaker U1）当前状态、任务文件、打印进度、"
         "已打印时间、粗略剩余时间、层数、热床及各喷头温度、异常或离线原因。"
         "当用户询问打印机、是否打印完成、还要多久、是否暂停或缺料、打印温度时调用本工具。"
+        "sound_scheme 为当前小智打印机提示音方案：original（原创）或 bambu（拓竹），询问当前提示音方案时也调用本工具。"
         "online 为 false 时说明当前连接或自动搜索状态，缺少的字段表示当前不可用。"
         "仅支持状态查询，无法暂停、取消、启动打印、调整温度或执行其他打印机操作。",
         PropertyList(), [this](const PropertyList&) -> ReturnValue {
@@ -716,6 +772,22 @@ void PrinterMonitor::RegisterMcpTools() {
                 return error;
             }
             return enabled ? "已开启打印机提示音" : "已关闭打印机提示音";
+        });
+    server.AddTool("self.audio_speaker.set_printer_sound_scheme",
+        "切换小智本机的打印机提示音方案，设置会立即保存，重启后仍然生效。"
+        "当用户要求切换打印机提示音、音效或语音方案时调用本工具。"
+        "scheme 必须是 original（原创提示音，默认）或 bambu（拓竹、原有提示音）。",
+        PropertyList({Property("scheme", kPropertyTypeString)}),
+        [this](const PropertyList& properties) -> ReturnValue {
+            auto scheme = ParsePrinterSoundScheme(properties["scheme"].value<std::string>());
+            if (!scheme) {
+                return std::string("不支持该提示音方案，请选择 original（原创）或 bambu（拓竹）");
+            }
+            std::string error;
+            if (!SetSoundScheme(*scheme, error)) {
+                return error;
+            }
+            return *scheme == PrinterSoundScheme::Original ? "已切换至原创打印机提示音" : "已切换至拓竹打印机提示音";
         });
 }
 
@@ -794,9 +866,11 @@ void PrinterMonitor::ScheduleSound() {
                     (state == kDeviceStateIdle || state == kDeviceStateActivating) &&
                     app.GetAudioService().IsIdle()) {
                     try {
-                        if (app.GetAudioService().TryPlaySound(Sound(sounds_.front()))) {
+                        if (app.GetAudioService().TryPlaySound(Sound(sounds_.front(), config_.sound_scheme))) {
                             alert = sounds_.front();
                             sounds_.pop_front();
+                            ESP_LOGI(kTag, "Playing %s (%s)", PrinterAlertName(*alert),
+                                     PrinterSoundSchemeName(config_.sound_scheme));
                         }
                     } catch (const std::bad_alloc&) {
                         ESP_LOGW(kTag, "Not enough memory to queue printer sound");

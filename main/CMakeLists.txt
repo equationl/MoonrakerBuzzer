@@ -961,8 +961,12 @@ if(CONFIG_BOARD_TYPE_ESP_VOCAT)
 endif()
 if(CONFIG_BOARD_TYPE_ZHENGCHEN_CAM)
     list(APPEND MAIN_PRIV_REQUIRES_EXTRA esp_http_server espressif__esp_websocket_client)
-    file(GLOB PRINTER_SOUNDS ${CMAKE_CURRENT_SOURCE_DIR}/boards/zhengchen-cam/printer_sounds/*.ogg)
-    list(APPEND COMMON_SOUNDS ${PRINTER_SOUNDS})
+    set(PRINTER_SOUNDS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/boards/zhengchen-cam/printer_sounds)
+    foreach(EVENT started paused resumed completed cancelled error offline)
+        list(APPEND COMMON_SOUNDS "${PRINTER_SOUNDS_DIR}/printer_${EVENT}.ogg"
+                                  "${PRINTER_SOUNDS_DIR}/printer_original_${EVENT}.ogg")
+    endforeach()
+    list(APPEND COMMON_SOUNDS "${PRINTER_SOUNDS_DIR}/printer_original_online.ogg")
 endif()
 
 idf_component_register(SRCS ${SOURCES}

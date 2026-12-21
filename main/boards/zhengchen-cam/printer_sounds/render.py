@@ -49,6 +49,10 @@ def render(name, frames):
                 phase = step * i
                 mixed[i] += gain * fade * (sin(phase) + 0.29 * sin(phase * 2) + 0.15 * sin(phase * 3))
         samples.extend(mixed)
+    write_ogg(name, samples)
+
+
+def write_ogg(name, samples, bitrate="16k"):
     scale = 0.67 * 32767 / max(map(abs, samples))
     pcm = array("h", [0] * (RATE // 30))
     pcm.extend(round(value * scale) for value in samples)
@@ -62,7 +66,7 @@ def render(name, frames):
             output.writeframes(pcm.tobytes())
         subprocess.run([
             "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
-            "-i", str(wav), "-c:a", "libopus", "-b:a", "16k", "-ac", "1", "-ar", "16000",
+            "-i", str(wav), "-c:a", "libopus", "-b:a", bitrate, "-ac", "1", "-ar", "16000",
             "-frame_duration", "60", str(OUTPUT / f"printer_{name}.ogg"),
         ], check=True)
 

@@ -118,6 +118,16 @@ const char* PrinterAlertName(PrinterAlert alert) {
     return "";
 }
 
+const char* PrinterSoundSchemeName(PrinterSoundScheme scheme) {
+    return scheme == PrinterSoundScheme::Bambu ? "bambu" : "original";
+}
+
+std::optional<PrinterSoundScheme> ParsePrinterSoundScheme(std::string_view name) {
+    if (name == "original") return PrinterSoundScheme::Original;
+    if (name == "bambu") return PrinterSoundScheme::Bambu;
+    return std::nullopt;
+}
+
 bool PrinterReading::IsPrinting() const {
     return print_state == "printing" || print_state == "paused";
 }

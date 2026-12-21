@@ -38,11 +38,11 @@ const char kIndexHtml[] = R"HTML(<!doctype html>
     :root{color-scheme:light dark;font-family:system-ui,"Microsoft YaHei",sans-serif}
     body{margin:0;background:#eef2f7;color:#18212f}.card{max-width:620px;margin:8vh auto;padding:28px;background:#fff;border-radius:18px;box-shadow:0 12px 40px #20304a22}
     h1{margin:0 0 10px;font-size:25px}.hint{color:#596579;line-height:1.65}.warning{padding:12px 14px;background:#fff4d6;border-radius:10px;color:#765600}
-    label{display:block;margin:18px 0 7px;font-weight:600}input{box-sizing:border-box;width:100%;padding:11px;border:1px solid #b8c1ce;border-radius:9px;background:#fff;color:#18212f}
+    label{display:block;margin:18px 0 7px;font-weight:600}input,select{box-sizing:border-box;width:100%;padding:11px;border:1px solid #b8c1ce;border-radius:9px;background:#fff;color:#18212f}
     button{width:100%;margin-top:20px;padding:12px;border:0;border-radius:9px;background:#1769e0;color:#fff;font-weight:700;font-size:16px;cursor:pointer}button:disabled{opacity:.55;cursor:not-allowed}
     input[type=checkbox]{width:auto;margin:0 7px 0 0}.check{font-weight:400;display:flex;align-items:center}.actions{display:flex;gap:8px;flex-wrap:wrap}.actions button{flex:1;min-width:115px;margin-top:10px}.diag{overflow-wrap:anywhere}
     progress{width:100%;height:18px;margin-top:18px}.status{min-height:24px;margin-top:12px;white-space:pre-wrap}.meta,.diag{font-family:ui-monospace,monospace;font-size:13px;white-space:pre-wrap}.diag{padding:12px;background:#eef2f7;border-radius:9px}
-    @media(prefers-color-scheme:dark){body{background:#111827;color:#e5e7eb}.card{background:#1f2937}.hint{color:#b6c0ce}.warning{background:#463b1e;color:#ffe9a8}.diag{background:#111827;color:#e5e7eb}input{background:#111827;color:#e5e7eb;border-color:#4b5563}}
+    @media(prefers-color-scheme:dark){body{background:#111827;color:#e5e7eb}.card{background:#1f2937}.hint{color:#b6c0ce}.warning{background:#463b1e;color:#ffe9a8}.diag{background:#111827;color:#e5e7eb}input,select{background:#111827;color:#e5e7eb;border-color:#4b5563}}
   </style>
 </head>
 <body><main class="card">
@@ -59,6 +59,12 @@ const char kIndexHtml[] = R"HTML(<!doctype html>
   <input id="printerKey" type="password" maxlength="128" autocomplete="off" placeholder="局域网免认证可留空">
   <label class="check"><input type="checkbox" id="clearKey">清除已保存的 API Key</label>
   <label class="check"><input type="checkbox" id="printerSound" checked>自动播放打印机提示音</label>
+  <label for="printerSoundScheme">打印机提示音方案</label>
+  <select id="printerSoundScheme">
+    <option value="original">原创</option>
+    <option value="bambu">拓竹（原方案）</option>
+  </select>
+  <p class="hint">保存配置后生效，试听将播放当前已保存方案的完成音。</p>
   <div class="actions">
     <button id="savePrinter" type="button">保存配置</button>
     <button id="refreshPrinter" type="button">刷新状态</button>
@@ -80,8 +86,9 @@ const char kIndexHtml[] = R"HTML(<!doctype html>
 </main>
 <script>
 const $=id=>document.getElementById(id), button=$('upload'), status=$('status'), progress=$('progress');
-let printerAddressEdited=false;
+let printerAddressEdited=false, printerSoundSchemeEdited=false;
 $('printerAddress').oninput=()=>{printerAddressEdited=true;};
+$('printerSoundScheme').onchange=()=>{printerSoundSchemeEdited=true;};
 fetch('/api/info').then(r=>r.json()).then(i=>{$('meta').textContent=`当前版本：${i.version}\nOTA 验证标记：${i.build_label}\n设备地址：http://${location.host}/\n固件上限：${(i.max_size/1048576).toFixed(2)} MiB`;}).catch(()=>{$('meta').textContent='设备信息读取失败';});
 function refreshDiag(){fetch('/api/diagnostics',{cache:'no-store'}).then(r=>r.json()).then(d=>{$('diag').textContent=`内部内存：空闲 ${(d.internal_free/1024).toFixed(1)} KiB，最大连续块 ${(d.internal_largest/1024).toFixed(1)} KiB\nPSRAM：空闲 ${(d.psram_free/1048576).toFixed(2)} MiB，最大连续块 ${(d.psram_largest/1048576).toFixed(2)} MiB\n启动后时间：${(d.uptime_ms/1000).toFixed(0)} 秒\n上次重启原因：${d.reset_reason}\n设备状态：${d.device_state}\n背光：${d.screen_auto_off?'已自动熄屏':'正常'} (${d.backlight_brightness}%)，${d.printer_job_active?'打印任务中常亮':'待机 '+d.screen_idle_seconds/60+' 分钟后熄屏'}`;}).catch(()=>{$('diag').textContent='运行诊断读取失败';});}
 async function readPrinter(fill=false){
@@ -93,10 +100,12 @@ async function readPrinter(fill=false){
       printerAddressEdited=false;
       $('autoDiscovery').checked=p.auto_discovery;
       $('printerSound').checked=p.alerts_enabled;
+      printerSoundSchemeEdited=false;
       $('printerKey').value='';
       $('printerKey').placeholder=p.api_key_set?'已保存，留空保留现有 Key':'局域网免认证可留空';
       $('clearKey').checked=false;
     }
+    if(!printerSoundSchemeEdited)$('printerSoundScheme').value=p.sound_scheme;
     const lines=[p.configured?p.state:(p.auto_discovery?'自动搜索打印机':'监控已停用')];
     if(p.address) lines.push('当前地址：'+p.address);
     if(p.online){
@@ -112,7 +121,7 @@ async function readPrinter(fill=false){
     }
     if(p.message)lines.push(p.message);
     if(p.last_update_seconds_ago!=null)lines.push('上次有效状态：'+Math.round(p.last_update_seconds_ago)+' 秒前');
-    lines.push('提示音：'+(p.alerts_enabled?'开启':'关闭'));
+    lines.push('提示音：'+(p.alerts_enabled?'开启':'关闭')+'，'+(p.sound_scheme==='bambu'?'拓竹':'原创')+'方案');
     $('printerStatus').textContent=lines.join('\n');
   } catch(e) { $('printerStatus').textContent='打印机状态读取失败'; }
 }
@@ -129,6 +138,7 @@ $('savePrinter').onclick=async()=>{
   try{
     const config={auto_discovery:$('autoDiscovery').checked,alerts_enabled:$('printerSound').checked};
     if(printerAddressEdited)config.address=$('printerAddress').value;
+    if(printerSoundSchemeEdited)config.sound_scheme=$('printerSoundScheme').value;
     if($('clearKey').checked)config.api_key='';
     else if($('printerKey').value)config.api_key=$('printerKey').value;
     const d=await printerPost('/api/printer',config);
@@ -317,6 +327,7 @@ esp_err_t OtaWebServer::HandlePrinterConfig(httpd_req_t* req) {
     auto key = cJSON_GetObjectItemCaseSensitive(root.get(), "api_key");
     auto alerts = cJSON_GetObjectItemCaseSensitive(root.get(), "alerts_enabled");
     auto automatic = cJSON_GetObjectItemCaseSensitive(root.get(), "auto_discovery");
+    auto scheme = cJSON_GetObjectItemCaseSensitive(root.get(), "sound_scheme");
     if ((address && !cJSON_IsString(address)) || !cJSON_IsBool(alerts) ||
         (key && !cJSON_IsString(key)) || (automatic && !cJSON_IsBool(automatic))) {
         return SendJson(req, "400 Bad Request", "{\"message\":\"配置参数无效\"}");
@@ -327,8 +338,18 @@ esp_err_t OtaWebServer::HandlePrinterConfig(httpd_req_t* req) {
     if (address) printer_address = address->valuestring;
     std::optional<bool> auto_discovery;
     if (automatic) auto_discovery = cJSON_IsTrue(automatic);
+    std::optional<PrinterSoundScheme> sound_scheme;
+    if (scheme) {
+        if (cJSON_IsString(scheme)) {
+            sound_scheme = ParsePrinterSoundScheme(scheme->valuestring);
+        }
+        if (!sound_scheme) {
+            return SendJson(req, "400 Bad Request", "{\"message\":\"提示音方案只能选择原创或拓竹\"}");
+        }
+    }
     std::string error;
-    if (!PrinterMonitor::GetInstance().Configure(printer_address, api_key, cJSON_IsTrue(alerts), auto_discovery, error)) {
+    if (!PrinterMonitor::GetInstance().Configure(printer_address, api_key, cJSON_IsTrue(alerts), auto_discovery, error,
+                                                sound_scheme)) {
         std::unique_ptr<cJSON, decltype(&cJSON_Delete)> response(cJSON_CreateObject(), cJSON_Delete);
         cJSON_AddStringToObject(response.get(), "message", error.c_str());
         char* json = cJSON_PrintUnformatted(response.get());
