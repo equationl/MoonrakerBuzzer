@@ -174,6 +174,52 @@ void TestRemainingEstimate() {
     assert(!reading.EstimatedRemainingSeconds());
 }
 
+void TestFilamentCompletion() {
+    Fixture f;
+    f.Status(R"({"webhooks":{"state":"ready"},"print_stats":{"state":"printing"},"filament_feed left":{"extruder0":{"channel_state":"load_finish","channel_action_state":"load_finish","channel_error":"ok"},"extruder1":{"channel_action_state":"none","channel_error":"ok"}},"filament_feed right":{"extruder2":{"channel_action_state":"load_finish","channel_error":"ok"}}})", 10, true);
+    f.Expect({});
+
+    // The right module starts unloading while the left one loads during a print.
+    f.Status(R"({"filament_feed left":{"extruder1":{"channel_action_state":"load_feeding"}},"filament_feed right":{"extruder2":{"channel_action_state":"unload_heating"}}})", 20);
+    f.Status(R"({"filament_feed right":{"extruder2":{"channel_action_state":"unload_heat_finish"}}})", 30);
+    f.Expect({});
+    f.Status(R"({"filament_feed left":{"extruder1":{"channel_action_state":"load_finish","channel_error":"ok"}}})", 40);
+    f.Expect({PrinterAlert::FilamentLoaded});
+    f.Status(R"({"filament_feed right":{"extruder2":{"channel_state":"wait_insert","channel_action_state":"unload_finish","channel_error":"ok"}}})", 50);
+    f.Expect({PrinterAlert::FilamentUnloaded});
+    f.Status(R"({"filament_feed right":{"extruder2":{"channel_state":"preload_finish","channel_action_state":"unload_finish"}}})", 60);
+    f.Expect({});
+
+    // Manual loading has two successive terminal states, but one completion.
+    f.Status(R"({"filament_feed left":{"extruder0":{"channel_action_state":"manual_sta_prepare_finish"}}})", 70);
+    f.Status(R"({"filament_feed left":{"extruder0":{"channel_action_state":"manual_sta_flush_finish"}}})", 80);
+    f.Expect({});
+    f.Status(R"({"filament_feed left":{"extruder0":{"channel_action_state":"manual_sta_finish"}}})", 90);
+    f.Expect({PrinterAlert::FilamentLoaded});
+    f.Status(R"({"filament_feed left":{"extruder0":{"channel_action_state":"load_finish"}}})", 100);
+    f.Expect({});
+}
+
+void TestFilamentFailureAndReconnect() {
+    Fixture f;
+    f.Status(R"({"webhooks":{"state":"ready"},"print_stats":{"state":"standby"},"filament_feed left":{"extruder0":null},"filament_feed right":{"extruder3":{"channel_state":"preload_finish","channel_action_state":"none","channel_error":"ok"}}})", 10, true);
+    f.Status(R"({"filament_feed right":{"extruder3":{"channel_state":"preload_feeding"}}})", 20);
+    f.Status(R"({"filament_feed right":{"extruder3":{"channel_state":"preload_finish"}}})", 30);
+    f.Status(R"({"filament_feed right":{"extruder3":{"channel_action_state":"unload_prepare"}}})", 40);
+    f.Status(R"({"filament_feed right":{"extruder3":{"channel_action_state":"unload_fail","channel_error":"ok"}}})", 50);
+    f.Status(R"({"filament_feed right":{"extruder3":{"channel_action_state":"load_prepare"}}})", 60);
+    f.Status(R"({"filament_feed right":{"extruder3":{"channel_action_state":"load_finish","channel_error":"heat"}}})", 70);
+    f.Expect({});
+
+    f.Status(R"({"filament_feed right":{"extruder3":{"channel_action_state":"unload_doing","channel_error":"ok"}}})", 80);
+    f.printer.Unavailable("connection lost", 90);
+    f.Status(R"({"webhooks":{"state":"ready"},"print_stats":{"state":"standby"},"filament_feed right":{"extruder3":{"channel_action_state":"unload_finish","channel_error":"ok"}}})", 100, true);
+    f.Expect({});
+    f.Status(R"({"filament_feed right":{"extruder3":{"channel_action_state":"load_flushing"}}})", 110);
+    f.Status(R"({"webhooks":{"state":"ready"},"print_stats":{"state":"standby"},"filament_feed right":{"extruder3":{"channel_action_state":"load_finish","channel_error":"ok"}}})", 120, true);
+    f.Expect({PrinterAlert::FilamentLoaded});
+}
+
 }  // namespace
 
 int main() {
@@ -182,5 +228,7 @@ int main() {
     TestTerminalFallback();
     TestExceptionDeduplication();
     TestRemainingEstimate();
+    TestFilamentCompletion();
+    TestFilamentFailureAndReconnect();
     std::cout << "printer_state tests passed\n";
 }

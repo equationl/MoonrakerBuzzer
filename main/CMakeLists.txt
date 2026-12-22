@@ -962,7 +962,7 @@ endif()
 if(CONFIG_BOARD_TYPE_ZHENGCHEN_CAM)
     list(APPEND MAIN_PRIV_REQUIRES_EXTRA esp_http_server espressif__esp_websocket_client)
     set(PRINTER_SOUNDS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/boards/zhengchen-cam/printer_sounds)
-    foreach(EVENT started paused resumed completed cancelled error offline)
+    foreach(EVENT started paused resumed completed cancelled error offline filament_loaded filament_unloaded)
         list(APPEND COMMON_SOUNDS "${PRINTER_SOUNDS_DIR}/printer_${EVENT}.ogg"
                                   "${PRINTER_SOUNDS_DIR}/printer_original_${EVENT}.ogg")
     endforeach()

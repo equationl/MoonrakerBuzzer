@@ -12,7 +12,8 @@
 #include <cJSON.h>
 
 enum class PrinterAlert {
-    Started, Paused, Resumed, Completed, Cancelled, Error, Offline, Online
+    Started, Paused, Resumed, Completed, Cancelled, Error, Offline, Online,
+    FilamentLoaded, FilamentUnloaded
 };
 
 const char* PrinterAlertName(PrinterAlert alert);
@@ -101,11 +102,13 @@ private:
     bool MatchesPending(const Job& job) const;
     bool SeenTerminal(const Job& job) const;
     void RememberTerminal(const Job& job);
+    void ObserveFilament();
 
     std::function<void(PrinterAlert)> notify_;
     std::unique_ptr<cJSON, decltype(&cJSON_Delete)> objects_{nullptr, cJSON_Delete};
     PrinterReading reading_;
     bool phase_initialized_ = false;
+    std::array<std::optional<PrinterAlert>, 4> pending_filament_alerts_;
     int64_t unavailable_since_ms_ = -1;
     bool offline_reported_ = false;
 

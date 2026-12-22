@@ -35,7 +35,7 @@ constexpr size_t kMaxInboxSize = 96 * 1024;
 constexpr size_t kMaxInboxMessages = 48;
 constexpr size_t kMaxPendingSounds = 32;
 
-constexpr char kObjects[] = R"JSON({"print_stats":["state","filename","message","exception","print_duration","info"],"webhooks":["state","state_message"],"virtual_sdcard":["progress"],"toolhead":["extruder"],"heater_bed":["temperature","target"],"extruder":["temperature","target"],"extruder1":["temperature","target"],"extruder2":["temperature","target"],"extruder3":["temperature","target"]})JSON";
+constexpr char kObjects[] = R"JSON({"print_stats":["state","filename","message","exception","print_duration","info"],"webhooks":["state","state_message"],"virtual_sdcard":["progress"],"toolhead":["extruder"],"heater_bed":["temperature","target"],"extruder":["temperature","target"],"extruder1":["temperature","target"],"extruder2":["temperature","target"],"extruder3":["temperature","target"],"filament_feed left":["extruder0","extruder1"],"filament_feed right":["extruder2","extruder3"]})JSON";
 
 using Json = std::unique_ptr<cJSON, decltype(&cJSON_Delete)>;
 
@@ -115,6 +115,10 @@ extern const char error_start[] asm("_binary_printer_error_ogg_start");
 extern const char error_end[] asm("_binary_printer_error_ogg_end");
 extern const char offline_start[] asm("_binary_printer_offline_ogg_start");
 extern const char offline_end[] asm("_binary_printer_offline_ogg_end");
+extern const char filament_loaded_start[] asm("_binary_printer_filament_loaded_ogg_start");
+extern const char filament_loaded_end[] asm("_binary_printer_filament_loaded_ogg_end");
+extern const char filament_unloaded_start[] asm("_binary_printer_filament_unloaded_ogg_start");
+extern const char filament_unloaded_end[] asm("_binary_printer_filament_unloaded_ogg_end");
 
 extern const char original_started_start[] asm("_binary_printer_original_started_ogg_start");
 extern const char original_started_end[] asm("_binary_printer_original_started_ogg_end");
@@ -132,6 +136,10 @@ extern const char original_offline_start[] asm("_binary_printer_original_offline
 extern const char original_offline_end[] asm("_binary_printer_original_offline_ogg_end");
 extern const char original_online_start[] asm("_binary_printer_original_online_ogg_start");
 extern const char original_online_end[] asm("_binary_printer_original_online_ogg_end");
+extern const char original_filament_loaded_start[] asm("_binary_printer_original_filament_loaded_ogg_start");
+extern const char original_filament_loaded_end[] asm("_binary_printer_original_filament_loaded_ogg_end");
+extern const char original_filament_unloaded_start[] asm("_binary_printer_original_filament_unloaded_ogg_start");
+extern const char original_filament_unloaded_end[] asm("_binary_printer_original_filament_unloaded_ogg_end");
 
 std::string_view SoundBytes(const char* start, const char* end) {
     return {start, static_cast<size_t>(end - start)};
@@ -156,6 +164,10 @@ std::string_view Sound(PrinterAlert alert, PrinterSoundScheme scheme) {
             return original ? SoundBytes(original_error_start, original_error_end) : SoundBytes(error_start, error_end);
         case PrinterAlert::Offline:
             return original ? SoundBytes(original_offline_start, original_offline_end) : SoundBytes(offline_start, offline_end);
+        case PrinterAlert::FilamentLoaded:
+            return original ? SoundBytes(original_filament_loaded_start, original_filament_loaded_end) : SoundBytes(filament_loaded_start, filament_loaded_end);
+        case PrinterAlert::FilamentUnloaded:
+            return original ? SoundBytes(original_filament_unloaded_start, original_filament_unloaded_end) : SoundBytes(filament_unloaded_start, filament_unloaded_end);
     }
     return {};
 }

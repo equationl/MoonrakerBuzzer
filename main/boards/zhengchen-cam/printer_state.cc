@@ -114,6 +114,8 @@ const char* PrinterAlertName(PrinterAlert alert) {
         case PrinterAlert::Error: return "打印机异常";
         case PrinterAlert::Offline: return "打印机离线";
         case PrinterAlert::Online: return "打印机已重新上线";
+        case PrinterAlert::FilamentLoaded: return "进料完成";
+        case PrinterAlert::FilamentUnloaded: return "退料完成";
     }
     return "";
 }
@@ -327,6 +329,7 @@ bool PrinterState::ObserveStatus(const cJSON* status, bool snapshot, int64_t now
         reading_.detail = exception_detail_;
     }
 
+    ObserveFilament();
     phase_initialized_ = true;
     unavailable_since_ms_ = -1;
     if (offline_reported_) {
@@ -334,6 +337,40 @@ bool PrinterState::ObserveStatus(const cJSON* status, bool snapshot, int64_t now
         notify_(PrinterAlert::Online);
     }
     return true;
+}
+
+void PrinterState::ObserveFilament() {
+    const char* extruders[] = {"extruder0", "extruder1", "extruder2", "extruder3"};
+    for (size_t i = 0; i < pending_filament_alerts_.size(); ++i) {
+        const auto* module = Item(objects_.get(), i < 2 ? "filament_feed left" : "filament_feed right");
+        const auto* channel = Item(module, extruders[i]);
+        // The U1 retains the last commanded action even after the filament is
+        // pulled out or the feeder returns to its preloading state.
+        auto state = String(channel, "channel_action_state");
+        if (state.empty()) {
+            state = String(channel, "channel_state");
+        }
+
+        std::optional<PrinterAlert> completed;
+        if (state == "load_finish" || state == "manual_sta_finish") {
+            completed = PrinterAlert::FilamentLoaded;
+        } else if (state == "unload_finish") {
+            completed = PrinterAlert::FilamentUnloaded;
+        }
+        auto& pending = pending_filament_alerts_[i];
+        if (phase_initialized_ && completed && pending == completed && String(channel, "channel_error") == "ok") {
+            notify_(*completed);
+        }
+
+        pending.reset();
+        if (!completed && state.find("_fail") == std::string::npos) {
+            if (state.rfind("load_", 0) == 0 || state.rfind("manual_sta_", 0) == 0) {
+                pending = PrinterAlert::FilamentLoaded;
+            } else if (state.rfind("unload_", 0) == 0) {
+                pending = PrinterAlert::FilamentUnloaded;
+            }
+        }
+    }
 }
 
 void PrinterState::Unavailable(const std::string& reason, int64_t now_ms) {
